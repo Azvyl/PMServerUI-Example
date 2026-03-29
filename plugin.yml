@@ -1,11 +1,15 @@
 name: UIExample
-description: PMServerUI virion example
-main: DavyCraft648\UIExample\UIExample
+description: PMServerUI virion example plugin
+main: Azvyl\UIExample\UIExample
 version: 0.0.1
 api: 5.0.0
 permissions:
   uiexample.command.uitest:
     default: true
+  uiexample.command.dduitest:
+    default: true
 commands:
-  uitest:
+  ui:
     permission: uiexample.command.uitest
+  ddui:
+    permission: uiexample.command.dduitest
