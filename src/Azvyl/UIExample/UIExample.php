@@ -12,6 +12,9 @@ use Azvyl\PMServerUI\ui\MessageFormResponse;
 use Azvyl\PMServerUI\ui\ModalFormData;
 use Azvyl\PMServerUI\ui\ModalFormResponse;
 use Azvyl\PMServerUI\UIRawMessage;
+use Azvyl\PMServerUI\ddui\CustomForm;
+use Azvyl\PMServerUI\ddui\Observable;
+use Azvyl\PMServerUI\ddui\DropdownItem;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\event\Listener;
@@ -218,7 +221,240 @@ class UIExample extends PluginBase implements Listener{
 	}
 
 	public function showDDUI(Player $player, string $type) : void{
+		switch((int) $type){
+			case 1:
+				CustomForm::create($player, "Case 1 - Title string")
+					->label("Minimal CustomForm with string title")
+					->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 1 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 1 error: {$e->getMessage()}");
+					});
+				break;
+			case 2:
+				$nestedTitle = new UIRawMessage(rawtext: [
+					new UIRawMessage(text: "Case 2 - "),
+					new UIRawMessage(
+						translate: "accessibility.list.or.two",
+						with: new UIRawMessage(rawtext: [
+							new UIRawMessage(text: "UIRawMessage"),
+							new UIRawMessage(translate: "accessibility.button.tts.title")
+						])
+					)
+				]);
 
+				CustomForm::create($player, $nestedTitle)
+					->header("Nested raw title active")
+					->label(new UIRawMessage(rawtext: [new UIRawMessage(text: "Title rendered using nested rawtext + translate + with")]))
+					->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 2 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 2 error: {$e->getMessage()}");
+					});
+				break;
+			case 3:
+				$playerName = Observable::create($player->getName(), true);
+				$mode = Observable::create(1, true);
+				$hardcore = Observable::create(false, true);
+				$volume = Observable::create(60, true);
+				$summary = Observable::create("Summary not updated yet", false);
+
+				$refreshSummary = function() use ($playerName, $mode, $hardcore, $volume, $summary) : void{
+					$summary->setData(
+						"Name={$playerName->getData()} | Mode={$mode->getData()} | Hardcore=" .
+						(($hardcore->getData() === true) ? "true" : "false") .
+						" | Volume={$volume->getData()}"
+					);
+				};
+
+				$playerName->subscribe(function() use ($refreshSummary) : void{ $refreshSummary(); });
+				$mode->subscribe(function() use ($refreshSummary) : void{ $refreshSummary(); });
+				$hardcore->subscribe(function() use ($refreshSummary) : void{ $refreshSummary(); });
+				$volume->subscribe(function() use ($refreshSummary) : void{ $refreshSummary(); });
+				$refreshSummary();
+
+				CustomForm::create($player, "Case 3 - Combined form")
+					->closeButton()
+					->header("Profile Settings")
+					->label($summary)
+					->divider()
+					->textField("Name", $playerName, "Observable<string> clientWritable")
+					->dropdown("Mode", $mode, [
+						new DropdownItem("Casual", 0),
+						new DropdownItem("Normal", 1),
+						new DropdownItem("Expert", 2),
+					], "Observable<number> from dropdown")
+					->toggle("Hardcore", $hardcore, "Observable<boolean> from toggle")
+					->slider("Volume", $volume, 0, 100, "Observable<number> from slider", null, 5)
+					->spacer()
+					->button("Log getData()", function() use ($playerName, $mode, $hardcore, $volume) : void{
+						$this->getLogger()->info("[DDUI] case 3 values => name={$playerName->getData()}, mode={$mode->getData()}, hardcore=" . (($hardcore->getData() === true) ? "true" : "false") . ", volume={$volume->getData()}");
+					})
+					->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 3 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 3 error: {$e->getMessage()}");
+					});
+				break;
+			case 4:
+				$titleObs = Observable::create("Case 4 - Dynamic visibility", false);
+				$buttonDisabled = Observable::create(false, false);
+				$advancedVisible = Observable::create(true, false);
+				$dividerVisible = Observable::create(true, false);
+				$notes = Observable::create("Click a button to change state", false);
+				$notesField = Observable::create("Initial note", true);
+
+				$updateNotes = function() use ($buttonDisabled, $advancedVisible, $dividerVisible, $notesField, $notes) : void{
+					$notes->setData(
+						"disabled=" . (($buttonDisabled->getData() === true) ? "true" : "false") .
+						" | advancedVisible=" . (($advancedVisible->getData() === true) ? "true" : "false") .
+						" | dividerVisible=" . (($dividerVisible->getData() === true) ? "true" : "false") .
+						" | note={$notesField->getData()}"
+					);
+				};
+
+				$notesField->subscribe(function() use ($updateNotes) : void{ $updateNotes(); });
+				$updateNotes();
+
+				CustomForm::create($player, $titleObs)
+					->closeButton()
+					->header("Control Panel")
+					->label($notes)
+					->divider($dividerVisible)
+					->textField("Notes", $notesField, "Edit text to trigger subscribe", null, $advancedVisible)
+					->spacer($advancedVisible)
+					->button("Toggle Action disabled", function() use ($buttonDisabled, $updateNotes) : void{
+						$buttonDisabled->setData(!$buttonDisabled->getData());
+						$updateNotes();
+					})
+					->button("Toggle Advanced visible", function() use ($advancedVisible, $titleObs, $updateNotes) : void{
+						$advancedVisible->setData(!$advancedVisible->getData());
+						$titleObs->setData("Case 4 - advanced " . ($advancedVisible->getData() ? "ON" : "OFF"));
+						$updateNotes();
+					})
+					->button("Toggle Divider", function() use ($dividerVisible, $updateNotes) : void{
+						$dividerVisible->setData(!$dividerVisible->getData());
+						$updateNotes();
+					})
+					->button("Action", function() use ($notesField) : void{
+						$this->getLogger()->info("[DDUI] case 4 action note: {$notesField->getData()}");
+					}, $buttonDisabled, "ButtonOptions.disabled via Observable")
+					->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 4 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 4 error: {$e->getMessage()}");
+					});
+				break;
+			case 5:
+				$minValue = Observable::create(0, false);
+				$maxValue = Observable::create(10, false);
+				$sliderValue = Observable::create(5, true);
+				$sliderLabel = Observable::create("Range 0-10", false);
+
+				$sliderValue->subscribe(function(int|float $v) use ($minValue, $maxValue, $sliderLabel) : void{
+					$sliderLabel->setData("Range {$minValue->getData()}-{$maxValue->getData()} | value={$v}");
+				});
+
+				$form = CustomForm::create($player, "Case 5 - Observable min/max")
+					->header("Slider + server update")
+					->label($sliderLabel)
+					->slider("Value", $sliderValue, $minValue, $maxValue, "Min/Max comes from Observable<number>", null, 1)
+					->button("Increase max", function() use ($maxValue, $minValue, $sliderLabel, $sliderValue) : void{
+						$maxValue->setData($maxValue->getData() + 5);
+						$sliderLabel->setData("Range {$minValue->getData()}-{$maxValue->getData()} | value={$sliderValue->getData()}");
+					})
+					->button("Decrease min", function() use ($minValue, $maxValue, $sliderLabel, $sliderValue) : void{
+						$minValue->setData($minValue->getData() - 1);
+						$sliderLabel->setData("Range {$minValue->getData()}-{$maxValue->getData()} | value={$sliderValue->getData()}");
+					})
+					->closeButton();
+
+				$form->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 5 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 5 error: {$e->getMessage()}");
+					});
+
+				$this->getScheduler()->scheduleDelayedTask(new ClosureTask(function() use ($form, $maxValue, $minValue, $sliderLabel, $sliderValue) : void{
+					if($form->isShowing()){
+						$maxValue->setData(20);
+						$sliderLabel->setData("Range {$minValue->getData()}-{$maxValue->getData()} | value={$sliderValue->getData()}");
+					}
+				}), 40);
+				break;
+			case 6:
+				$running = Observable::create(false, true);
+				$runtime = Observable::create(0, false);
+				$runtimeLabel = Observable::create("Runtime: 0", false);
+				$closeHintVisible = Observable::create(true, false);
+
+				$runtime->subscribe(function(int|float $v) use ($runtimeLabel) : void{
+					$runtimeLabel->setData("Runtime: {$v}");
+				});
+
+				$form = CustomForm::create($player, "Case 6 - close() + observe")
+					->header("Runtime tester")
+					->toggle("Running", $running, "If ON, runtime increases every second")
+					->label($runtimeLabel)
+					->spacer($closeHintVisible)
+					->label("Use the Close form() button to close it from callback", $closeHintVisible)
+					->button("Toggle close hint", function() use ($closeHintVisible) : void{
+						$closeHintVisible->setData(!$closeHintVisible->getData());
+					})
+					->button("Reset runtime", function() use ($runtime) : void{
+						$runtime->setData(0);
+					})
+					->button("Close form()", function() use (&$form) : void{
+						try{
+							$form->close();
+						}catch(\Throwable $e){
+							$this->getLogger()->error("[DDUI] case 6 close error: {$e->getMessage()}");
+						}
+					})
+					->closeButton();
+
+				$form->show()
+					->then(function(bool $wasShown) : void{
+						$this->getLogger()->info("[DDUI] case 6 shown: " . ($wasShown ? "true" : "false"));
+					})
+					->catch(function(\Throwable $e) : void{
+						$this->getLogger()->error("[DDUI] case 6 error: {$e->getMessage()}");
+					});
+
+				$tickerId = 0;
+				$loop = function() use (&$loop, &$tickerId, $form, $running, $runtime) : void{
+					if(!$form->isShowing()){
+						return;
+					}
+					if($running->getData() === true){
+						$runtime->setData($runtime->getData() + 1);
+					}
+					$tickerId++;
+					if($tickerId < 200){
+						$this->getScheduler()->scheduleDelayedTask(new ClosureTask(function() use (&$loop) : void{
+							$loop();
+						}), 20);
+					}
+				};
+
+				$this->getScheduler()->scheduleDelayedTask(new ClosureTask(function() use ($loop) : void{
+					$loop();
+				}), 20);
+				break;
+
+			default:
+				$player->sendMessage("Invalid data!");
+		}
 	}
 
 	public function onPlayerChat(PlayerChatEvent $event) : void{
